@@ -135,7 +135,7 @@ export default function PhysicsRuleIndieDemo() {
         { x: 740, y: 260, w: 100, h: 18, type: 'platform' },
         { x: 740, y: 140, w: 120, h: 18, type: 'platform' },
         { x: 200, y: 470, w: 120, h: 30, type: 'hazard' },
-        { x: 220, y: 360, w: 80, h: 14, type: 'platform' },
+        { x: 220, y: 200, w: 80, h: 14, type: 'platform' },
       ],
       hints: [
         { x: 48, y: 88, text: 'A / D move   Space jump   R reset' },
@@ -143,7 +143,8 @@ export default function PhysicsRuleIndieDemo() {
         { x: 455, y: 355, text: 'Air control: change direction while airborne.' },
         { x: 365, y: 275, text: 'Wall stick: jump again from the wall.' },
         { x: 545, y: 295, text: 'Low gravity: float higher, fall slower.' },
-        { x: 185, y: 445, text: 'Fall damage: land too hard and you shatter.' },
+        { x: 185, y: 445, text: 'Fall damage: land on red zone too hard = shatter.' },
+        { x: 225, y: 175, text: 'Jump from here to test fall damage.' },
         { x: 755, y: 115, text: 'Exit' },
       ],
     }),
@@ -218,6 +219,23 @@ export default function PhysicsRuleIndieDemo() {
 
         player.wallTouch = false;
         player.wallDir = 0;
+        for (const platform of world.platforms) {
+          if (platform.type !== 'wall') continue;
+          const adj = 4;
+          const vertOverlap = player.y < platform.y + platform.h && player.y + player.h > platform.y;
+          if (vertOverlap) {
+            if (Math.abs((player.x + player.w) - platform.x) <= adj) {
+              player.wallTouch = true;
+              player.wallDir = 1;
+              break;
+            }
+            if (Math.abs(player.x - (platform.x + platform.w)) <= adj) {
+              player.wallTouch = true;
+              player.wallDir = -1;
+              break;
+            }
+          }
+        }
 
         const jumpPressed = Boolean(keys[' ']);
         if (jumpPressed && !jumpLatch) {
@@ -266,7 +284,7 @@ export default function PhysicsRuleIndieDemo() {
           if (!rectsOverlap(player, platform)) continue;
 
           if (platform.type === 'hazard') {
-            if (!rules.noFallDamage && player.vy > 700) {
+            if (!rules.noFallDamage && player.vy > 550) {
               setMessage('Too much fall damage. Try bending the rules.');
               deathParticlesRef.current = createDeathParticles(player.x, player.y, player.w, player.h, player.vx, player.vy);
               deathStartRef.current = performance.now();
