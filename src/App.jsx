@@ -126,26 +126,23 @@ export default function PhysicsRuleIndieDemo() {
         { x: 0, y: 500, w: 960, h: 40, type: 'ground' },
         { x: 0, y: 0, w: 20, h: 540, type: 'wall' },
         { x: 940, y: 0, w: 20, h: 540, type: 'wall' },
-        { x: 120, y: 420, w: 100, h: 18, type: 'platform' },
-        { x: 280, y: 420, w: 100, h: 18, type: 'platform' },
-        { x: 440, y: 380, w: 100, h: 18, type: 'platform' },
-        { x: 600, y: 380, w: 100, h: 18, type: 'platform' },
-        { x: 380, y: 300, w: 22, h: 200, type: 'wall' },
-        { x: 560, y: 320, w: 22, h: 180, type: 'wall' },
-        { x: 740, y: 260, w: 100, h: 18, type: 'platform' },
-        { x: 740, y: 140, w: 120, h: 18, type: 'platform' },
-        { x: 200, y: 470, w: 120, h: 30, type: 'hazard' },
-        { x: 220, y: 200, w: 80, h: 14, type: 'platform' },
+        { x: 100, y: 400, w: 90, h: 16, type: 'platform' },
+        { x: 280, y: 400, w: 90, h: 16, type: 'platform' },
+        { x: 480, y: 340, w: 100, h: 16, type: 'platform' },
+        { x: 680, y: 340, w: 100, h: 16, type: 'platform' },
+        { x: 400, y: 240, w: 20, h: 260, type: 'wall' },
+        { x: 620, y: 260, w: 20, h: 240, type: 'wall' },
+        { x: 760, y: 200, w: 100, h: 16, type: 'platform' },
+        { x: 760, y: 100, w: 120, h: 16, type: 'platform' },
       ],
       hints: [
         { x: 48, y: 88, text: 'A / D move   Space jump   R reset' },
-        { x: 135, y: 395, text: 'Double jump: one more jump in mid-air.' },
-        { x: 455, y: 355, text: 'Air control: change direction while airborne.' },
-        { x: 365, y: 275, text: 'Wall stick: jump again from the wall.' },
-        { x: 545, y: 295, text: 'Low gravity: float higher, fall slower.' },
-        { x: 185, y: 445, text: 'Fall damage: land on red zone too hard = shatter.' },
-        { x: 225, y: 175, text: 'Jump from here to test fall damage.' },
-        { x: 755, y: 115, text: 'Exit' },
+        { x: 115, y: 375, text: 'Double jump: one more jump in mid-air.' },
+        { x: 495, y: 315, text: 'Air control: change direction while airborne.' },
+        { x: 385, y: 215, text: 'Wall stick: jump again from the wall.' },
+        { x: 605, y: 235, text: 'Low gravity: float higher, fall slower.' },
+        { x: 48, y: 455, text: 'Fall damage: land too hard anywhere = shatter.' },
+        { x: 755, y: 75, text: 'Exit' },
       ],
     }),
     [],
@@ -261,7 +258,6 @@ export default function PhysicsRuleIndieDemo() {
         player.x += player.vx * dt;
 
         for (const platform of world.platforms) {
-          if (platform.type === 'hazard') continue;
           if (!rectsOverlap(player, platform)) continue;
 
           if (player.vx > 0) {
@@ -283,7 +279,12 @@ export default function PhysicsRuleIndieDemo() {
         for (const platform of world.platforms) {
           if (!rectsOverlap(player, platform)) continue;
 
-          if (platform.type === 'hazard') {
+          const prevBottom = player.y + player.h - player.vy * dt;
+          const prevTop = player.y - player.vy * dt;
+          const prevRight = player.x + player.w - player.vx * dt;
+          const prevLeft = player.x - player.vx * dt;
+
+          if (prevBottom <= platform.y + 2 && player.vy >= 0) {
             if (!rules.noFallDamage && player.vy > 550) {
               setMessage('Too much fall damage. Try bending the rules.');
               deathParticlesRef.current = createDeathParticles(player.x, player.y, player.w, player.h, player.vx, player.vy);
@@ -294,15 +295,6 @@ export default function PhysicsRuleIndieDemo() {
               animation = requestAnimationFrame(step);
               return;
             }
-            continue;
-          }
-
-          const prevBottom = player.y + player.h - player.vy * dt;
-          const prevTop = player.y - player.vy * dt;
-          const prevRight = player.x + player.w - player.vx * dt;
-          const prevLeft = player.x - player.vx * dt;
-
-          if (prevBottom <= platform.y + 2 && player.vy >= 0) {
             player.y = platform.y - player.h;
             player.vy = 0;
             player.grounded = true;
@@ -372,9 +364,7 @@ export default function PhysicsRuleIndieDemo() {
       }
 
       for (const platform of world.platforms) {
-        if (platform.type === 'hazard') {
-          ctx.fillStyle = '#7f1d1d';
-        } else if (platform.type === 'wall') {
+        if (platform.type === 'wall') {
           ctx.fillStyle = '#334155';
         } else {
           ctx.fillStyle = '#475569';
