@@ -24,6 +24,30 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function createDeathParticles(px, py, pw, ph, vx, vy) {
+  const particles = [];
+  const pieces = [
+    { x: 0, y: 0, w: pw / 2, h: ph / 2 },
+    { x: pw / 2, y: 0, w: pw / 2, h: ph / 2 },
+    { x: 0, y: ph / 2, w: pw / 2, h: ph / 2 },
+    { x: pw / 2, y: ph / 2, w: pw / 2, h: ph / 2 },
+  ];
+  for (let i = 0; i < 12; i++) {
+    const p = pieces[i % 4];
+    const spread = 180 + Math.random() * 240;
+    const angle = (i / 12) * Math.PI * 2 + Math.random() * 0.5;
+    particles.push({
+      x: px + p.x + (p.w - 6) / 2,
+      y: py + p.y + (p.h - 6) / 2,
+      w: 6,
+      h: 6,
+      vx: (vx / 2 || 0) + Math.cos(angle) * spread,
+      vy: (vy / 2 || 0) + Math.sin(angle) * spread - 100,
+    });
+  }
+  return particles;
+}
+
 function runSelfTests() {
   const tests = [
     {
@@ -82,6 +106,8 @@ export default function PhysicsRuleIndieDemo() {
   const [tick, setTick] = useState(0);
   const [message, setMessage] = useState('Reach the green exit. Change the rules when stuck.');
   const [won, setWon] = useState(false);
+  const deathParticlesRef = useRef(null);
+  const deathStartRef = useRef(0);
   const [rules, setRules] = useState({
     doubleJump: false,
     airControl: false,
@@ -100,24 +126,25 @@ export default function PhysicsRuleIndieDemo() {
         { x: 0, y: 500, w: 960, h: 40, type: 'ground' },
         { x: 0, y: 0, w: 20, h: 540, type: 'wall' },
         { x: 940, y: 0, w: 20, h: 540, type: 'wall' },
-        { x: 130, y: 430, w: 120, h: 18, type: 'platform' },
-        { x: 320, y: 365, w: 110, h: 18, type: 'platform' },
-        { x: 480, y: 300, w: 90, h: 18, type: 'platform' },
-        { x: 640, y: 245, w: 90, h: 18, type: 'platform' },
-        { x: 780, y: 185, w: 90, h: 18, type: 'platform' },
-        { x: 580, y: 340, w: 22, h: 160, type: 'wall' },
-        { x: 720, y: 280, w: 22, h: 220, type: 'wall' },
-        { x: 780, y: 110, w: 120, h: 18, type: 'platform' },
-        { x: 420, y: 470, w: 90, h: 30, type: 'hazard' },
+        { x: 120, y: 420, w: 100, h: 18, type: 'platform' },
+        { x: 280, y: 420, w: 100, h: 18, type: 'platform' },
+        { x: 440, y: 380, w: 100, h: 18, type: 'platform' },
+        { x: 600, y: 380, w: 100, h: 18, type: 'platform' },
+        { x: 380, y: 300, w: 22, h: 200, type: 'wall' },
+        { x: 560, y: 320, w: 22, h: 180, type: 'wall' },
+        { x: 740, y: 260, w: 100, h: 18, type: 'platform' },
+        { x: 740, y: 140, w: 120, h: 18, type: 'platform' },
+        { x: 200, y: 470, w: 120, h: 30, type: 'hazard' },
+        { x: 220, y: 360, w: 80, h: 14, type: 'platform' },
       ],
       hints: [
         { x: 48, y: 88, text: 'A / D move   Space jump   R reset' },
-        { x: 110, y: 400, text: 'This jump feels almost fair.' },
-        { x: 300, y: 335, text: 'Modern games forgive a lot.' },
-        { x: 536, y: 270, text: 'Air steering is suspicious.' },
-        { x: 735, y: 154, text: 'Double jump is openly impossible.' },
-        { x: 575, y: 225, text: 'Wall stick is also a lie.' },
-        { x: 800, y: 80, text: 'Exit' },
+        { x: 135, y: 395, text: 'Double jump: one more jump in mid-air.' },
+        { x: 455, y: 355, text: 'Air control: change direction while airborne.' },
+        { x: 365, y: 275, text: 'Wall stick: jump again from the wall.' },
+        { x: 545, y: 295, text: 'Low gravity: float higher, fall slower.' },
+        { x: 185, y: 445, text: 'Fall damage: land too hard and you shatter.' },
+        { x: 755, y: 115, text: 'Exit' },
       ],
     }),
     [],
@@ -128,6 +155,7 @@ export default function PhysicsRuleIndieDemo() {
   const resetPlayer = () => {
     playerRef.current = createPlayer(world.spawn);
     setWon(false);
+    deathParticlesRef.current = null;
     setMessage('Reach the green exit. Change the rules when stuck.');
     setTick((value) => value + 1);
   };
@@ -169,10 +197,11 @@ export default function PhysicsRuleIndieDemo() {
       const player = playerRef.current;
       const keys = keysRef.current;
 
-      if (!won) {
-        const gravity = rules.lowGravity ? 900 : 1600;
+      const particles = deathParticlesRef.current;
+        if (!won && !particles) {
+        const gravity = rules.lowGravity ? 350 : 1600;
         const moveAccelGround = 1800;
-        const moveAccelAir = rules.airControl ? 1100 : 180;
+        const moveAccelAir = rules.airControl ? 1100 : 0;
         const maxSpeed = 260;
         const friction = player.grounded ? 0.82 : 0.98;
 
@@ -197,11 +226,12 @@ export default function PhysicsRuleIndieDemo() {
           const canWallJump = rules.wallStick && player.wallTouch;
 
           if (canGroundJump) {
-            player.vy = rules.lowGravity ? -500 : -620;
+            player.vy = rules.lowGravity ? -380 : -620;
             player.grounded = false;
           } else if (canWallJump) {
             player.vy = -560;
             player.vx = -player.wallDir * 260;
+            player.jumpsUsed = 0;
           } else if (canDoubleJump) {
             player.vy = -520;
             player.jumpsUsed += 1;
@@ -238,7 +268,11 @@ export default function PhysicsRuleIndieDemo() {
           if (platform.type === 'hazard') {
             if (!rules.noFallDamage && player.vy > 700) {
               setMessage('Too much fall damage. Try bending the rules.');
-              resetPlayer();
+              deathParticlesRef.current = createDeathParticles(player.x, player.y, player.w, player.h, player.vx, player.vy);
+              deathStartRef.current = performance.now();
+              player.alive = false;
+              player.x = -9999;
+              player.y = -9999;
               animation = requestAnimationFrame(step);
               return;
             }
@@ -286,6 +320,19 @@ export default function PhysicsRuleIndieDemo() {
           setWon(true);
           setMessage('You escaped by editing reality.');
         }
+      } else if (particles) {
+        const elapsed = now - deathStartRef.current;
+        const gravity = 1200;
+        for (const p of particles) {
+          p.vx *= 0.98;
+          p.vy += gravity * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+        if (elapsed > 1200) {
+          deathParticlesRef.current = null;
+          resetPlayer();
+        }
       }
 
       ctx.clearRect(0, 0, world.width, world.height);
@@ -329,11 +376,21 @@ export default function PhysicsRuleIndieDemo() {
       }
 
       const drawPlayer = playerRef.current;
-      ctx.fillStyle = won ? '#22c55e' : '#f8fafc';
-      ctx.fillRect(drawPlayer.x, drawPlayer.y, drawPlayer.w, drawPlayer.h);
-      ctx.fillStyle = '#0b1020';
-      ctx.fillRect(drawPlayer.x + 5, drawPlayer.y + 8, 4, 4);
-      ctx.fillRect(drawPlayer.x + 17, drawPlayer.y + 8, 4, 4);
+      const drawParticles = deathParticlesRef.current;
+      if (drawParticles) {
+        ctx.fillStyle = '#f8fafc';
+        for (const p of drawParticles) {
+          ctx.globalAlpha = Math.max(0, 1 - (now - deathStartRef.current) / 1200);
+          ctx.fillRect(p.x, p.y, p.w, p.h);
+        }
+        ctx.globalAlpha = 1;
+      } else if (drawPlayer.x > -9000) {
+        ctx.fillStyle = won ? '#22c55e' : '#f8fafc';
+        ctx.fillRect(drawPlayer.x, drawPlayer.y, drawPlayer.w, drawPlayer.h);
+        ctx.fillStyle = '#0b1020';
+        ctx.fillRect(drawPlayer.x + 5, drawPlayer.y + 8, 4, 4);
+        ctx.fillRect(drawPlayer.x + 17, drawPlayer.y + 8, 4, 4);
+      }
 
       animation = requestAnimationFrame(step);
     };
@@ -347,9 +404,9 @@ export default function PhysicsRuleIndieDemo() {
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[300px_1fr] gap-6">
         <div className="space-y-4">
           <div className="rounded-3xl bg-white/5 border border-white/10 p-5 shadow-2xl">
-            <h1 className="text-2xl font-semibold">Physics Rule Demo</h1>
+            <h1 className="text-2xl font-semibold">Fake Physics in modern games_demo</h1>
             <p className="mt-3 text-sm leading-6 text-slate-300">
-              A small prototype for the idea: modern platformers quietly bend physics, and here the player is allowed to do it on purpose.
+              Modern games have faked a lot of physical rules for gameplay. And generations of players are just so used to them that we take them for granted. This demo makes those rules explicit—turn them on or off and see how they change the game.
             </p>
             <div className="mt-4 rounded-2xl bg-black/20 p-3 text-sm text-slate-200">{message}</div>
           </div>
